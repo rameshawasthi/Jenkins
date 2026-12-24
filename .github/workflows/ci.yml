@@ -1,0 +1,21 @@
+name: Legacy Jenkins lab CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Offline source and configuration checks
+        run: python3 -m unittest discover -s tests -v
+      - name: Validate Docker Compose
+        run: docker compose config --quiet
+      - name: Build lab image
+        run: docker build -t notes-app:ci .
+      - name: Django system check (no deployment)
+        run: docker run --rm notes-app:ci python manage.py check

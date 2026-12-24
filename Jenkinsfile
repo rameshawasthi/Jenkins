@@ -1,35 +1,46 @@
 pipeline {
-    agent any 
-    
-    stages{
-        stage("clone code from git"){
-            steps {
-                echo "Cloning the code"
-                git url:"https://github.com/rameshawasthi/Jenkins.git", branch: "main"
-            }
+    agent any
+    options {
+        skipDefaultCheckout(true)
+        disableConcurrentBuilds()
+    }
+    parameters {
+        booleanParam(name: 'PUBLISH_IMAGE', defaultValue: false, description: 'Explicitly publish the tested lab image to Docker Hub')
+    }
+    stages {
+        stage('Checkout') {
+            steps { checkout scm }
         }
-        stage("Build the image"){
-            steps {
-                echo "Building the image"
-                sh "docker build -t my-app ."
-            }
+        stage('Validate source') {
+            steps { sh 'python3 -m unittest discover -s tests -v' }
         }
-        stage("Push Docker Hub"){
+        stage('Build image') {
+            steps { sh 'docker build -t "notes-app:$BUILD_NUMBER" .' }
+        }
+        stage('Smoke check') {
+            steps { sh 'docker run --rm "notes-app:$BUILD_NUMBER" python manage.py check' }
+        }
+        stage('Publish image (opt-in)') {
+            when { expression { return params.PUBLISH_IMAGE } }
             steps {
-                echo "Pushing the image to docker hub"
-                withCredentials([usernamePassword(credentialsId:"dockerhub",passwordVariable:"dockerhubPass",usernameVariable:"dockerhubUser")]){
-                sh "docker tag my-note-app ${env.dockerHubUser}/my-note-app:latest"
-                sh "docker login -u ${env.dockerHubUser} -p ${env.dockerHubPass}"
-                sh "docker push ${env.dockerHubUser}/my-note-app:latest"
+                withCredentials([usernamePassword(credentialsId: 'dockerhub', usernameVariable: 'REGISTRY_USER', passwordVariable: 'REGISTRY_PASSWORD')]) {
+                    sh '''
+                        set +x
+                        set -eu
+                        export DOCKER_CONFIG="$(mktemp -d)"
+                        trap 'rm -rf "$DOCKER_CONFIG"' EXIT
+                        printf '%s' "$REGISTRY_PASSWORD" | docker login --username "$REGISTRY_USER" --password-stdin
+                        image="$REGISTRY_USER/notes-app:$BUILD_NUMBER"
+                        docker tag "notes-app:$BUILD_NUMBER" "$image"
+                        docker push "$image"
+                    '''
                 }
             }
         }
-        stage("Deploy app"){
-            steps {
-                echo "Deploying the container"
-                sh "docker-compose down && docker-compose up -d"
-                
-            }
+    }
+    post {
+        always {
+            sh 'docker image rm "notes-app:$BUILD_NUMBER" >/dev/null 2>&1 || true'
         }
     }
 }
