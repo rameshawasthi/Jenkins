@@ -1,48 +1,46 @@
 # Jenkins CI/CD Pipeline for a Containerized Notes Application
 
-A hands-on DevOps lab demonstrating how a React/Django notes application can move from source control through a Jenkins pipeline to a Docker container. The repository preserves its original application code and pipeline configuration for learning and review.
+A historical React/Django learning application with a modernized, deliberately non-production CI/CD workflow using Jenkins, Docker and GitHub Actions.
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-    A[GitHub source] --> B[Jenkins agent]
-    B --> C[Docker build]
-    C --> D[Container registry]
-    D --> E[Docker Compose host]
-    E --> F[Notes application]
+    A[GitHub source] --> B[Jenkins / GitHub Actions]
+    B --> C[Static checks]
+    C --> D[Docker build]
+    D --> E[Django system check]
+    E -->|Opt-in Jenkins publish| F[Container registry]
+    D -. Manual local lab .-> G[Docker Compose]
 ```
 
-This is the intended pipeline flow, not a claim of a currently working deployment.
+See [architecture and trust boundaries](docs/architecture.md).
 
 ## Repository guide
 
 | Component | Purpose |
 | --- | --- |
-| [Jenkinsfile](Jenkinsfile) | Checkout, image build, registry push and Compose deployment stages |
-| [Dockerfile](Dockerfile) | Python 3.9-based container image for the Django application |
-| [docker-compose.yml](docker-compose.yml) | Example container deployment on port 8000 |
-| [api/](api/) and [notesapp/](notesapp/) | Application source |
-| [requirements.txt](requirements.txt) | Historical Python package versions |
+| [Jenkinsfile](Jenkinsfile) | Checkout, validation, image build, smoke check and opt-in delivery |
+| [Dockerfile](Dockerfile) | Historical Python 3.9 application image |
+| [docker-compose.yml](docker-compose.yml) | Local-only development container on port 8000 |
+| [tests/](tests/) | Standard-library offline source and configuration checks |
+| [CI workflow](.github/workflows/ci.yml) | Automated repository checks and Docker/Django smoke build |
 
-## Review the lab
-
-Use an isolated development environment with Git, Docker and, for the pipeline, a Jenkins agent with Docker access. Review the Dockerfile and dependencies before building. To examine the intended local build without publishing it:
+## Lab validation (no deployment)
 
 ```bash
+python3 -m unittest discover -s tests -v
+docker compose config --quiet
 docker build -t notes-app:local .
+docker run --rm notes-app:local python manage.py check
 ```
 
-The Dockerfile starts Django's development server; it is not a production server configuration.
+The Jenkins agent needs Python 3, Docker and checkout access. Publishing is disabled by default; opt in only after reviewing the artifact and configuring a Jenkins-managed registry credential. No automated deployment is configured. For a disposable local demonstration, review the Compose file and invoke it explicitly.
 
-## Engineering considerations
+## Known limitations
 
-- The pipeline builds one image name but references a different name in the tag/push stage. Align the image names before running it.
-- Compose currently references a pre-existing image; update the registry reference to match a verified build before a deployment.
-- Review credentials handling with Jenkins-managed credentials; never commit registry passwords or tokens.
-- Review the committed SQLite database for sensitive data and avoid packaging it into a distributable image.
-- Refresh the historical dependencies and base image, test the application, and introduce a validated production serving configuration before any deployment.
+The application still uses historical dependencies and Django's development server. Runtime compatibility and production security require separate validation. The previously committed SQLite database remains in repository history but is excluded from Docker builds; review its contents and history before redistribution.
 
-## Status and attribution
+The original README referenced [django-notes-app](https://github.com/LondheShubham153/django-notes-app.git). Review upstream attribution and licensing before reuse.
 
-**Historical learning lab — deployment and tests have not been verified in this documentation update.** The earlier README referenced the [django-notes-app project](https://github.com/LondheShubham153/django-notes-app.git). Review upstream attribution and licensing before reuse or redistribution.
+**Status:** learning lab. CI definitions are provided; no production deployment or model/application certification is implied.
